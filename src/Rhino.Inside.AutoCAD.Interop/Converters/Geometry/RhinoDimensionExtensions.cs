@@ -66,7 +66,7 @@ public static class RhinoDimensionExtensions
         var xLine2Point = ext2_3d.ToAutocadPoint3d();
         var dimLinePoint = dimPt_3d.ToAutocadPoint3d();
 
-        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? 2.5;
+        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? DefaultTextHeight;
         var dimtxt = UnitConverter.ToAutoCadLength(textHeight * rhinoDimension.DimensionScale);
 
         if (rhinoDimension.Aligned)
@@ -85,8 +85,20 @@ public static class RhinoDimensionExtensions
         }
         else
         {
-            var direction = ext2_3d - ext1_3d;
-            var rotation = Math.Atan2(direction.Y, direction.X);
+            // The measuring direction is the dimension line, not the vector between the
+            // measured points (which is diagonal when the legs are offset).
+            var arrow1_2d = rhinoDimension.Arrowhead1End;
+            var arrow2_2d = rhinoDimension.Arrowhead2End;
+            var direction = plane.PointAt(arrow2_2d.X, arrow2_2d.Y) - plane.PointAt(arrow1_2d.X, arrow1_2d.Y);
+
+            if (!direction.Unitize())
+                direction = plane.XAxis;
+
+            // RotatedDimension.Rotation is measured from the OCS X axis of the dimension's normal.
+            var normal = plane.ZAxis.ToAutocadVector3d();
+            var ocsXAxis = Autodesk.AutoCAD.Geometry.Vector3d.XAxis.TransformBy(
+                Autodesk.AutoCAD.Geometry.Matrix3d.PlaneToWorld(normal));
+            var rotation = ocsXAxis.GetAngleTo(direction.ToAutocadVector3d(), normal);
 
             var rotatedDim = new CadRotatedDimension(
                 rotation,
@@ -139,7 +151,7 @@ public static class RhinoDimensionExtensions
 
         angularDim.Normal = plane.ZAxis.ToAutocadVector3d();
 
-        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? 2.5;
+        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? DefaultTextHeight;
         angularDim.Dimtxt = UnitConverter.ToAutoCadLength(textHeight * rhinoDimension.DimensionScale);
 
         return angularDim;
@@ -165,7 +177,7 @@ public static class RhinoDimensionExtensions
         var center = center3d.ToAutocadPoint3d();
         var chordPoint = radius3d.ToAutocadPoint3d();
 
-        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? 2.5;
+        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? DefaultTextHeight;
         var dimtxt = UnitConverter.ToAutoCadLength(textHeight * rhinoDimension.DimensionScale);
 
         if (rhinoDimension.IsDiameterDimension)
@@ -231,7 +243,7 @@ public static class RhinoDimensionExtensions
         ordinateDim.Origin = basePt.ToAutocadPoint3d();
         ordinateDim.Normal = plane.ZAxis.ToAutocadVector3d();
 
-        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? 2.5;
+        var textHeight = rhinoDimension.DimensionStyle?.TextHeight ?? DefaultTextHeight;
         ordinateDim.Dimtxt = UnitConverter.ToAutoCadLength(textHeight * rhinoDimension.DimensionScale);
 
         return ordinateDim;
