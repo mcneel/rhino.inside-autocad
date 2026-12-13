@@ -1,5 +1,7 @@
 ﻿using Autodesk.AutoCAD.DatabaseServices;
+using Rhino.Geometry;
 using CadSolid3d = Autodesk.AutoCAD.DatabaseServices.Solid3d;
+using Application = Autodesk.AutoCAD.ApplicationServices.Application;
 using RhinoBrep = Rhino.Geometry.Brep;
 
 namespace Rhino.Inside.AutoCAD.Interop;
@@ -125,8 +127,14 @@ public class BrepConverter
 
     /// <summary>
     /// Imports the DXF file written by <see cref="ExportToDxf"/> into a headless
-    /// <see cref="RhinoDoc"/> and returns a deep copy of every <see cref="RhinoBrep"/> found.
+    /// <see cref="RhinoDoc"/> and returns a deep copy of every <see cref="RhinoBrep"/> found,
+    /// converted to Rhino units.
     /// </summary>
+    /// <param name="fileUnits">
+    /// The units the DXF was written in. The headless document is set to the same units so
+    /// Rhino's DXF import applies no scale; the unit change is then done with
+    /// <see cref="UnitConverter"/>, as for every other converted geometry type.
+    /// </param>
     /// <returns>
     /// An array of independent <see cref="RhinoBrep"/> copies. Returns an empty array if the
     /// document contains no Brep geometry.
@@ -136,11 +144,17 @@ public class BrepConverter
     /// Brep is a <see cref="RhinoBrep.DuplicateBrep"/> deep copy, safe to use after the document
     /// is closed.
     /// </remarks>
-    private static RhinoBrep[] ImportAndExtractBreps()
+    private static RhinoBrep[] ImportAndExtractBreps(UnitSystem fileUnits)
     {
         using (var rhinoDoc = RhinoDoc.CreateHeadless(null))
         {
+            rhinoDoc.AdjustModelUnitSystem(fileUnits, scale: false);
+
             rhinoDoc.Import(_dxfFilePath);
+
+            var toRhinoScale = UnitConverter.ToRhinoLength(1.0);
+
+            var scaleTransform = Transform.Scale(Point3d.Origin, toRhinoScale);
 
             var breps = new List<RhinoBrep>();
 
@@ -149,8 +163,12 @@ public class BrepConverter
                 if (obj.Geometry is RhinoBrep brep)
                 {
                     var deepCopy = brep.DuplicateBrep();
-                    if (deepCopy is not null)
-                        breps.Add(deepCopy);
+                    if (deepCopy is null) continue;
+
+                    if (Math.Abs(toRhinoScale - 1.0) >= double.Epsilon)
+                        deepCopy.Transform(scaleTransform);
+
+                    breps.Add(deepCopy);
                 }
             }
 
@@ -187,8 +205,18 @@ public class BrepConverter
     {
         try
         {
+            // A new Database takes its INSUNITS from template defaults, not the source
+            // drawing. Copy the source drawing's units across so the DXF header describes
+            // the coordinates it actually contains.
+            var sourceDatabase = solid.Database
+                                 ?? Application.DocumentManager.MdiActiveDocument?.Database;
+
+            var sourceUnits = sourceDatabase?.Insunits ?? UnitsValue.Undefined;
+
             using (var workingDb = new Database(buildDefaultDrawing: true, noDocument: true))
             {
+                workingDb.Insunits = sourceUnits;
+
                 if (solid.ObjectId.IsValid)
                     PopulateFromDatabaseResident(solid.ObjectId, workingDb);
                 else
@@ -197,11 +225,11 @@ public class BrepConverter
                 ExportToDxf(workingDb);
             }
 
-            return ImportAndExtractBreps();
+            return ImportAndExtractBreps(sourceUnits.ToInterchangeUnitSystem());
         }
         catch
         {
             return [];
         }
     }
-}
+}

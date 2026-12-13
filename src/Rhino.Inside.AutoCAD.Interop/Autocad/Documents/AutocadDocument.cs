@@ -93,10 +93,7 @@ public class AutocadDocument : AutocadWrapperBase<Document>, IAutocadDocument
     /// </summary>
     private UnitSystem ExtractUnitSystem(UnitsValue unitsValue)
     {
-        var unitSystemResult = Enum.TryParse(unitsValue.ToString(), out UnitSystem documentUnitSystem);
-
-        return unitSystemResult ? documentUnitSystem : UnitSystem.Unset;
-
+        return unitsValue.ToRhinoUnitSystem();
     }
 
     /// <inheritdoc/>
