@@ -1,6 +1,7 @@
 using Autodesk.AutoCAD.DatabaseServices;
 using Rhino.DocObjects;
 using Rhino.FileIO;
+using Rhino.Geometry;
 using Rhino.Inside.AutoCAD.Core.Interfaces;
 using Application = Autodesk.AutoCAD.ApplicationServices.Application;
 using RhinoLayer = Rhino.DocObjects.Layer;
@@ -95,7 +96,15 @@ public class BrepConverterRunner : IBrepConverterRunner
 
             rhinoFilePath = Path.Combine(converterDirectory, $"{fileNameRoot}_{batchId}{fileExtension}");
 
+            // IMPORT rescales the file from its model units to the drawing's INSUNITS, and a
+            // blank File3dm defaults to millimetres. Stamp the file with the drawing's own
+            // units so IMPORT applies no scale, and convert the Breps into AutoCAD units here
+            // with the same UnitConverter the other geometry converters use.
             var file3dm = new File3dm();
+
+            file3dm.Settings.ModelUnitSystem = database.Insunits.ToInterchangeUnitSystem();
+
+            var toAutoCadScale = UnitConverter.ToAutoCadLength(1.0);
 
             for (var index = 0; index < requests.Count; index++)
             {
@@ -105,7 +114,7 @@ public class BrepConverterRunner : IBrepConverterRunner
 
                 var attributes = new ObjectAttributes { LayerIndex = index };
 
-                file3dm.Objects.AddBrep(requests[index].BrepToConvert, attributes);
+                file3dm.Objects.AddBrep(ToAutoCadUnits(requests[index].BrepToConvert, toAutoCadScale), attributes);
             }
 
             var writeSucceeded = file3dm.Write(rhinoFilePath, 0);
@@ -197,6 +206,22 @@ public class BrepConverterRunner : IBrepConverterRunner
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="brep"/> scaled about the world origin by
+    /// <paramref name="scale"/>. The request's Brep belongs to the caller (Grasshopper), so
+    /// a scaled duplicate is returned rather than transforming it in place.
+    /// </summary>
+    private static Brep ToAutoCadUnits(Brep brep, double scale)
+    {
+        if (Math.Abs(scale - 1.0) < double.Epsilon) return brep;
+
+        var scaled = brep.DuplicateBrep();
+
+        scaled.Transform(Transform.Scale(Point3d.Origin, scale));
+
+        return scaled;
     }
 
     /// <summary>
