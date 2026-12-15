@@ -635,6 +635,22 @@ public class ApplicationConstants
     public const string GrasshopperPlayerCommandName = "GrasshopperPlayer";
 
     /// <summary>
+    /// Rhino script that deletes the selected objects, run when Delete or Backspace is
+    /// pressed in Rhino.
+    /// </summary>
+    public const string RhinoDeleteScript = "_Delete";
+
+    /// <summary>
+    /// Window class of Rhino's command-line text boxes.
+    /// </summary>
+    public const string RhinoCommandLineWindowClass = "RICHEDIT50W";
+
+    /// <summary>
+    /// Start of the window class of every MFC window, which Rhino's command-line panel is.
+    /// </summary>
+    public const string MfcWindowClassPrefix = "Afx:";
+
+    /// <summary>
     /// Rhino script macro for creating a new floating viewport with copied projection.
     /// </summary>
     /// <remarks>

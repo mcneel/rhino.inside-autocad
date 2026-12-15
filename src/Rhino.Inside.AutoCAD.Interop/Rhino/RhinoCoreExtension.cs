@@ -52,6 +52,12 @@ public class RhinoCoreExtension : IRhinoCoreExtension
     public IRhinoWindowManager WindowManager { get; }
 
     /// <summary>
+    /// Makes Delete and Backspace delete the selected Rhino objects, which Rhino does not
+    /// do by itself inside AutoCAD.
+    /// </summary>
+    private readonly IRhinoDeleteKeyHandler _deleteKeyHandler = new RhinoDeleteKeyHandler();
+
+    /// <summary>
     /// Constructs a new <see cref="RhinoCoreExtension"/> instance.
     /// </summary>
     private RhinoCoreExtension()
@@ -238,6 +244,8 @@ public class RhinoCoreExtension : IRhinoCoreExtension
             // The hook detects activation attempts and shows the window if RhinoGet.InGet() is true.
             this.WindowManager.InstallActivationHook();
 
+            _deleteKeyHandler.Attach(mainWindow);
+
             RhinoApp.Closing += this.OnClosing;
 
         }
@@ -339,6 +347,8 @@ public class RhinoCoreExtension : IRhinoCoreExtension
 
         // Clean up the window manager (uninstalls CBT hook)
         this.WindowManager.Dispose();
+
+        _deleteKeyHandler.Dispose();
 
         try
         {
